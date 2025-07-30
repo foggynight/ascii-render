@@ -11,6 +11,8 @@ def chunk(lst, size):
     return ret
 
 # font -------------------------------------------------------------------------
+#
+# TODO: Rewrite using numpy arrays.
 
 from PIL import Image, ImageFont, ImageDraw
 
@@ -66,7 +68,7 @@ def normalize_grayvals(grayvals, old_min, old_max, new_min=0, new_max=255):
             + new_min
     return grayvals
 
-# Calculate the "gray value" of each character in `charset`:
+# Calculate the "gray value" of each character in `charset`.
 # For each character:
 #   1. Convert character to graymap.
 #   2. Find average value of pixels in graymap.
@@ -81,9 +83,32 @@ def charset_grayvals(charset = ASCII_CHARSET, font=font):
 
 # image ------------------------------------------------------------------------
 
-# display ----------------------------------------------------------------------
+import numpy as np
+from PIL import Image
+
+def image_to_array(path):
+    img = Image.open(path)
+    return np.array(img)
+
+def image_to_grayscale():
+    pass
 
 # main -------------------------------------------------------------------------
 
+import curses
+
+def main():
+    screen = curses.initscr()
+    curses.noecho()
+    curses.cbreak()
+    curses.curs_set(0)
+    term_rows, term_cols = screen.getmaxyx()  # TODO: Update on screen resize.
+    while True:
+        key = screen.getch()
+        if key == ord('q') or key == ord('Q'):
+            break
+        screen.refresh()
+    curses.endwin()
+
 if __name__ == '__main__':
-    pass
+    main()
