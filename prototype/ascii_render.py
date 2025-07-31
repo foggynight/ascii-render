@@ -1,6 +1,15 @@
 # global -----------------------------------------------------------------------
+#
+# TODO: Describe terms used like grayval, region, etc.
 
 import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+def error(msg, code=1):
+    print('error: ' + msg)
+    exit(code)
 
 def chunk(lst, size):
     ret = []
@@ -10,11 +19,12 @@ def chunk(lst, size):
         walk += size
     return ret
 
+def graymap_mean(graymap):
+    return np.mean(graymap).astype(np.int16)
+
 # font -------------------------------------------------------------------------
 #
 # TODO: Rewrite using numpy arrays.
-
-from PIL import Image, ImageFont, ImageDraw
 
 ASCII_CHARSET = [chr(x) for x in range(ord(' '), ord('~'))]
 
@@ -22,7 +32,7 @@ FONT_DIR = '../fonts/'
 FONT_NAME = 'DMMono-Regular.ttf'
 FONT_PATH = os.path.join(FONT_DIR, FONT_NAME)
 
-FONT_TTF_SIZE = 20
+FONT_TTF_SIZE = 10
 FONT_FG_COLOR = '#FFFFFF'
 FONT_BG_COLOR = '#000000'
 
@@ -42,73 +52,106 @@ def _font_bbox_wh(charset=ASCII_CHARSET, font=font):
 font_bbox_wh = _font_bbox_wh()
 font_width, font_height = font_bbox_wh
 
-# Convert char to 2D array of integers, representing the character rendered in
-# the given font.
+# Convert char to 2D array of integers which represent the character rendered in
+# the given font in grayscale.
 def char_to_graymap(char, font=font,
         width=font_width, height=font_height,
         fg_color=FONT_FG_COLOR, bg_color=FONT_BG_COLOR):
-    img = Image.new("L", (width, height), bg_color)
+    img = Image.new('L', (width, height), bg_color)
     draw = ImageDraw.Draw(img)
     draw.text((0,0), char, font=font, fill=fg_color)
     pixels = list(img.tobytes())
     return chunk(pixels, width)
 
-def graymap_to_avgvalue(graymap, width=font_width, height=font_height):
-    val_sum = 0
-    for row in graymap:
-        for pixel in row:
-            val_sum += pixel
-    return val_sum // (width * height)
-
 def normalize_grayvals(grayvals, old_min, old_max, new_min=0, new_max=255):
     for k,v in grayvals.items():
-        grayvals[k] =\
-            (v - old_min) * (new_max - new_min)\
-            // (old_max - old_min)\
-            + new_min
+        grayvals[k] = np.int16(
+                (np.int16(v) - old_min) * (new_max - new_min)\
+                        / (np.int16(old_max) - old_min)\
+                        + new_min)
     return grayvals
 
-# Calculate the "gray value" of each character in `charset`.
 # For each character:
 #   1. Convert character to graymap.
 #   2. Find average value of pixels in graymap.
 # Finally normalize average values to fill display range.
-def charset_grayvals(charset = ASCII_CHARSET, font=font):
+def calc_charset_grayvals(charset=ASCII_CHARSET, font=font):
     grayvals = {}
     for char in charset:
         graymap = char_to_graymap(char)
-        grayvals[char] = graymap_to_avgvalue(graymap)
+        grayvals[char] = graymap_mean(graymap)
     _vals = grayvals.values()
     return normalize_grayvals(grayvals, min(_vals), max(_vals))
 
+ASCII_GRAYVALS = calc_charset_grayvals(ASCII_CHARSET, font)
+
 # image ------------------------------------------------------------------------
+#
+# TODO: Describe strategy in comments.
+# IDEA: Use edge detection on image before converting to ASCII.
 
-import numpy as np
-from PIL import Image
+def region_grayval(img_arr, x, y, w, h):
+    region = img_arr[y:y+h, x:x+w]
+    return graymap_mean(region)
 
-def image_to_array(path):
-    img = Image.open(path)
-    return np.array(img)
+# TODO: Rewrite using ordered type for charset_grayvals to find min faster.
+def grayval_to_char(val, charset_grayvals=ASCII_GRAYVALS):
+    d_key, d_min = None, None
+    for k,v in charset_grayvals.items():
+        if d_min == None or abs(val - v) < d_min:
+            d_key = k
+            d_min = abs(val - v)
+    return d_key
 
-def image_to_grayscale():
-    pass
+def image_to_chars(img, cols=80, rows=24, charset=ASCII_CHARSET):
+    if img.mode != 'L': img = img.convert('L')  # Convert image to grayscale.
+    region_width, region_height = img.width // cols, img.height // rows
+    img_arr = np.array(img)
+    img_chars = np.zeros((rows, cols), np.str_)
+    charset_grayvals = calc_charset_grayvals(charset)
+    for y in range(rows):
+        for x in range(cols):
+            grayval = region_grayval(
+                    img_arr,
+                    x * region_width, y * region_height,
+                    region_width, region_height)
+            img_chars[y][x] = grayval_to_char(grayval, charset_grayvals)
+    return img_chars
+
+def print_image_chars(img_chars):
+    for row in img_chars:
+        print(''.join(row))
 
 # main -------------------------------------------------------------------------
+
+from sys import argv
 
 import curses
 
 def main():
+    if len(argv) < 2:
+        error('missing IMAGE argument')
+    img_path = argv[1]
+    img = Image.open(img_path)
+    inv = ImageOps.invert(img)
+    img_chars = image_to_chars(img)
+    inv_chars = image_to_chars(inv)
+    print_image_chars(img_chars)
+    print('\n')
+    print_image_chars(inv_chars)
+    return
     screen = curses.initscr()
-    curses.noecho()
-    curses.cbreak()
-    curses.curs_set(0)
     term_rows, term_cols = screen.getmaxyx()  # TODO: Update on screen resize.
-    while True:
-        key = screen.getch()
-        if key == ord('q') or key == ord('Q'):
-            break
-        screen.refresh()
     curses.endwin()
+    #curses.noecho()
+    #curses.cbreak()
+    #curses.curs_set(0)
+    #while True:
+    #    key = screen.getch()
+    #    if key == ord('q') or key == ord('Q'):
+    #        break
+    #    screen.refresh()
+    #curses.endwin()
 
 if __name__ == '__main__':
     main()

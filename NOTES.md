@@ -24,6 +24,9 @@ Extra: Add coloured images.
 
 [x] Load font and convert each char to grid of pixels.
 [x] Map font characters to grayscale values.
-[ ] Read images and produce usable data format.
-[ ] Calculate image regions based on window and font size.
-[ ] Produce ASCII image using image regions and character map.
+[x] Determine image regions based on window and font size.
+[x] Calculate average gray value of image regions.
+[x] Produce ASCII image using image regions and character map.
+[ ] Handle output aspect ratio and size automatically. (?)
+[ ] Add ability to render and display video.
+[ ] Improve quality of visuals, change charset, image filters, etc.
