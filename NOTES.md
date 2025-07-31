@@ -29,5 +29,6 @@ Extra: Add coloured images.
 [x] Produce ASCII image using image regions and character map.
 [x] Add ability to render and display video.
 [ ] Handle output aspect ratio and size automatically. (?)
+[ ] Add render progress bar to video render.
 [ ] Add colour to image and video render.
 [ ] Improve quality of visuals, change charset, image filters, etc.

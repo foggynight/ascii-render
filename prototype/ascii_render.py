@@ -1,6 +1,4 @@
 # global -----------------------------------------------------------------------
-#
-# TODO: Describe terms used like grayval, region, etc.
 
 import os
 
@@ -59,7 +57,8 @@ def char_to_graymap(char, font=font,
     draw = ImageDraw.Draw(img)
     draw.text((0,0), char, font=font, fill=fg_color)
     pixels = list(img.tobytes())
-    return chunk(pixels, width)
+    chunks = chunk(pixels, width)
+    return np.array(chunks)
 
 def normalize_grayvals(grayvals, old_min, old_max, new_min, new_max):
     for k,v in grayvals.items():
@@ -101,11 +100,11 @@ def grayval_to_char(val, charset_grayvals=ASCII_GRAYVALS):
             d_min = abs(val - v)
     return d_key
 
-def arr_to_chars(img_arr, cols, rows, charset=ASCII_CHARSET):
+def grayvals_to_chars(img_arr, cols, rows, charset=ASCII_CHARSET):
     region_width = img_arr.shape[1] // cols
     region_height = img_arr.shape[0] // rows
     img_chars = np.zeros((rows, cols), np.str_)
-    charset_grayvals = calc_charset_grayvals(charset)
+    charset_grayvals = calc_charset_grayvals(charset)  # TODO: Call just once.
     for y in range(rows):
         for x in range(cols):
             grayval = region_grayval(
@@ -117,27 +116,30 @@ def arr_to_chars(img_arr, cols, rows, charset=ASCII_CHARSET):
 
 def image_to_chars(img, cols, rows, charset=ASCII_CHARSET):
     if img.mode != 'L': img = img.convert('L')  # Convert image to grayscale.
-    return arr_to_chars(np.array(img), cols, rows, charset)
+    return grayvals_to_chars(np.array(img), cols, rows, charset)
 
 def print_image_chars(img_chars):
     for row in img_chars:
         print(''.join(row))
 
 # video ------------------------------------------------------------------------
-#
-# Feature working with small GIF, but having problems with large WEBM video.
 
 from time import sleep
 
 import av
 
-def video_to_frames(path):
+def video_to_frames(path, cols, rows, charset=ASCII_CHARSET):
     container = av.open(path)
-    char_frames = []
-    for packet in container.demux():
+    frame_count = container.streams.video[0].frames
+    char_frames = np.empty(frame_count, dtype=np.ndarray)
+    frame_index = 0
+    for packet in container.demux(video=0):
         for frame in packet.decode():
-            chars = arr_to_chars(frame.to_ndarray(), 80, 24)
-            char_frames.append(chars)
+            img = frame.to_image().convert('L')
+            img = ImageOps.invert(img)
+            chars = grayvals_to_chars(np.array(img), cols, rows, charset)
+            char_frames[frame_index] = chars
+            frame_index += 1
     return char_frames
 
 def display_frames(char_frames, frames_per_second=0):
@@ -156,6 +158,11 @@ def loop_frames(char_frames, loop_count, frames_per_second):
 from sys import argv
 
 import curses
+
+def test_image(path):
+    img = Image.open(path)
+    chars = image_to_chars(img, 80, 24)
+    print_image_chars(chars)
 
 def test_video(path):
     frames = video_to_frames(path)
@@ -176,10 +183,15 @@ def test_curses():
     #curses.endwin()
 
 def main():
-    if len(argv) < 2:
-        error('missing SOURCE argument')
-    source = argv[1]
-    test_video(source)
+    if len(argv) < 3:
+        error('missing arguments')
+    source = argv[2]
+    if argv[1] == 'i':
+        test_image(source)
+    elif argv[1] == 'v':
+        test_video(source)
+    else:
+        error(f'invalid MODE argument: {argv[1]}')
 
 if __name__ == '__main__':
     main()
