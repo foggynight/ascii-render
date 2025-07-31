@@ -23,8 +23,6 @@ def graymap_mean(graymap):
     return np.mean(graymap).astype(np.int16)
 
 # font -------------------------------------------------------------------------
-#
-# TODO: Rewrite using numpy arrays.
 
 ASCII_CHARSET = [chr(x) for x in range(ord(' '), ord('~'))]
 
@@ -63,7 +61,7 @@ def char_to_graymap(char, font=font,
     pixels = list(img.tobytes())
     return chunk(pixels, width)
 
-def normalize_grayvals(grayvals, old_min, old_max, new_min=0, new_max=255):
+def normalize_grayvals(grayvals, old_min, old_max, new_min, new_max):
     for k,v in grayvals.items():
         grayvals[k] = np.int16(
                 (np.int16(v) - old_min) * (new_max - new_min)\
@@ -81,7 +79,7 @@ def calc_charset_grayvals(charset=ASCII_CHARSET, font=font):
         graymap = char_to_graymap(char)
         grayvals[char] = graymap_mean(graymap)
     _vals = grayvals.values()
-    return normalize_grayvals(grayvals, min(_vals), max(_vals))
+    return normalize_grayvals(grayvals, min(_vals), max(_vals), 0, 255)
 
 ASCII_GRAYVALS = calc_charset_grayvals(ASCII_CHARSET, font)
 
@@ -103,10 +101,9 @@ def grayval_to_char(val, charset_grayvals=ASCII_GRAYVALS):
             d_min = abs(val - v)
     return d_key
 
-def image_to_chars(img, cols=80, rows=24, charset=ASCII_CHARSET):
-    if img.mode != 'L': img = img.convert('L')  # Convert image to grayscale.
-    region_width, region_height = img.width // cols, img.height // rows
-    img_arr = np.array(img)
+def arr_to_chars(img_arr, cols, rows, charset=ASCII_CHARSET):
+    region_width = img_arr.shape[1] // cols
+    region_height = img_arr.shape[0] // rows
     img_chars = np.zeros((rows, cols), np.str_)
     charset_grayvals = calc_charset_grayvals(charset)
     for y in range(rows):
@@ -118,9 +115,41 @@ def image_to_chars(img, cols=80, rows=24, charset=ASCII_CHARSET):
             img_chars[y][x] = grayval_to_char(grayval, charset_grayvals)
     return img_chars
 
+def image_to_chars(img, cols, rows, charset=ASCII_CHARSET):
+    if img.mode != 'L': img = img.convert('L')  # Convert image to grayscale.
+    return arr_to_chars(np.array(img), cols, rows, charset)
+
 def print_image_chars(img_chars):
     for row in img_chars:
         print(''.join(row))
+
+# video ------------------------------------------------------------------------
+#
+# Feature working with small GIF, but having problems with large WEBM video.
+
+from time import sleep
+
+import av
+
+def video_to_frames(path):
+    container = av.open(path)
+    char_frames = []
+    for packet in container.demux():
+        for frame in packet.decode():
+            chars = arr_to_chars(frame.to_ndarray(), 80, 24)
+            char_frames.append(chars)
+    return char_frames
+
+def display_frames(char_frames, frames_per_second=0):
+    for frame in char_frames:
+        print_image_chars(frame)
+        print()
+        if frames_per_second != 0:
+            sleep(1 / frames_per_second)
+
+def loop_frames(char_frames, loop_count, frames_per_second):
+    for _ in range(loop_count):
+        display_frames(char_frames, frames_per_second)
 
 # main -------------------------------------------------------------------------
 
@@ -128,18 +157,11 @@ from sys import argv
 
 import curses
 
-def main():
-    if len(argv) < 2:
-        error('missing IMAGE argument')
-    img_path = argv[1]
-    img = Image.open(img_path)
-    inv = ImageOps.invert(img)
-    img_chars = image_to_chars(img)
-    inv_chars = image_to_chars(inv)
-    print_image_chars(img_chars)
-    print('\n')
-    print_image_chars(inv_chars)
-    return
+def test_video(path):
+    frames = video_to_frames(path)
+    loop_frames(frames, 10, 10)
+
+def test_curses():
     screen = curses.initscr()
     term_rows, term_cols = screen.getmaxyx()  # TODO: Update on screen resize.
     curses.endwin()
@@ -152,6 +174,12 @@ def main():
     #        break
     #    screen.refresh()
     #curses.endwin()
+
+def main():
+    if len(argv) < 2:
+        error('missing SOURCE argument')
+    source = argv[1]
+    test_video(source)
 
 if __name__ == '__main__':
     main()

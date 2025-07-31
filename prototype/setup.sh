@@ -10,5 +10,5 @@ esac
 read -n1 -r -p 'Install pip packages? (y/n): '
 echo
 case "$REPLY" in
-    y|Y) .venv/bin/pip3 install numpy pillow ;;
+    y|Y) .venv/bin/pip3 install av numpy pillow ;;
 esac
