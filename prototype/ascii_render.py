@@ -17,6 +17,11 @@ def chunk(lst, size):
         walk += size
     return ret
 
+def scale_to_fit(src_w, src_h, dst_w, dst_h):
+    scale_x, scale_y = dst_w / src_w, dst_h / src_h
+    scale = min(scale_x, scale_y)
+    return int(src_w * scale), int(src_h * scale)
+
 def graymap_mean(graymap):
     return np.mean(graymap).astype(np.int16)
 
@@ -34,8 +39,8 @@ FONT_BG_COLOR = '#000000'
 
 font = ImageFont.truetype(FONT_PATH, FONT_TTF_SIZE)
 
-# Calculate the bounding box which is able to contain all rendered characters in
-# the given charset.
+# Calculate the minimum bounding box which is able to contain any of the
+# rendered characters in the character set.
 def _font_bbox_wh(charset=ASCII_CHARSET, font=font):
     ltrb = [0, 0, 0, 0]
     for char in charset:
@@ -79,7 +84,6 @@ def calc_charset_grayvals(charset=ASCII_CHARSET, font=font):
         grayvals[char] = graymap_mean(graymap)
     _vals = grayvals.values()
     return normalize_grayvals(grayvals, min(_vals), max(_vals), 0, 255)
-
 ASCII_GRAYVALS = calc_charset_grayvals(ASCII_CHARSET, font)
 
 # image ------------------------------------------------------------------------
@@ -100,13 +104,13 @@ def grayval_to_char(val, charset_grayvals=ASCII_GRAYVALS):
             d_min = abs(val - v)
     return d_key
 
-def grayvals_to_chars(img_arr, cols, rows, charset=ASCII_CHARSET):
-    region_width = img_arr.shape[1] // cols
-    region_height = img_arr.shape[0] // rows
-    img_chars = np.zeros((rows, cols), np.str_)
-    charset_grayvals = calc_charset_grayvals(charset)  # TODO: Call just once.
-    for y in range(rows):
-        for x in range(cols):
+def imgarr_to_chars(img_arr, out_cols, out_rows, charset=ASCII_CHARSET):
+    region_width = img_arr.shape[1] // out_cols
+    region_height = img_arr.shape[0] // out_rows
+    img_chars = np.zeros((out_rows, out_cols), np.str_)
+    charset_grayvals = calc_charset_grayvals(charset)  # TODO: call <=once video
+    for y in range(out_rows):
+        for x in range(out_cols):
             grayval = region_grayval(
                     img_arr,
                     x * region_width, y * region_height,
@@ -114,9 +118,13 @@ def grayvals_to_chars(img_arr, cols, rows, charset=ASCII_CHARSET):
             img_chars[y][x] = grayval_to_char(grayval, charset_grayvals)
     return img_chars
 
-def image_to_chars(img, cols, rows, charset=ASCII_CHARSET):
+def render_image(img, win_w, win_h, term_cols, term_rows):
+    img_nw, img_nh = scale_to_fit(img.width, img.height, win_w, win_h)
+    out_cols = int(term_cols * img_nw / win_w)
+    out_rows = int(term_rows * img_nh / win_h)
     if img.mode != 'L': img = img.convert('L')  # Convert image to grayscale.
-    return grayvals_to_chars(np.array(img), cols, rows, charset)
+    img = img.resize((img_nw, img_nh), Image.BICUBIC)
+    return imgarr_to_chars(np.array(img), out_cols, out_rows)
 
 def print_image_chars(img_chars):
     for row in img_chars:
@@ -128,7 +136,7 @@ from time import sleep
 
 import av
 
-def video_to_frames(path, cols, rows, charset=ASCII_CHARSET):
+def video_to_frames(path, out_cols, out_rows, charset=ASCII_CHARSET):
     container = av.open(path)
     frame_count = container.streams.video[0].frames
     char_frames = np.empty(frame_count, dtype=np.ndarray)
@@ -137,7 +145,8 @@ def video_to_frames(path, cols, rows, charset=ASCII_CHARSET):
         for frame in packet.decode():
             img = frame.to_image().convert('L')
             img = ImageOps.invert(img)
-            chars = grayvals_to_chars(np.array(img), cols, rows, charset)
+            chars = grayvals_to_chars(
+                    np.array(img), out_cols, out_rows, charset)
             char_frames[frame_index] = chars
             frame_index += 1
     return char_frames
@@ -158,20 +167,22 @@ def loop_frames(char_frames, loop_count, frames_per_second):
 from sys import argv
 
 import curses
+import Xlib, Xlib.display
 
-def test_image(path):
+display = Xlib.display.Display()
+window = display.get_input_focus().focus
+
+def test_image(path, win_w, win_h, term_cols, term_rows):
     img = Image.open(path)
-    chars = image_to_chars(img, 80, 24)
+    chars = render_image(img, win_w, win_h, term_cols, term_rows)
     print_image_chars(chars)
 
-def test_video(path):
-    frames = video_to_frames(path)
+def test_video(path, term_cols, term_rows):
+    frames = video_to_frames(path, out_cols, out_rows)
     loop_frames(frames, 10, 10)
 
 def test_curses():
-    screen = curses.initscr()
-    term_rows, term_cols = screen.getmaxyx()  # TODO: Update on screen resize.
-    curses.endwin()
+    pass
     #curses.noecho()
     #curses.cbreak()
     #curses.curs_set(0)
@@ -185,11 +196,17 @@ def test_curses():
 def main():
     if len(argv) < 3:
         error('missing arguments')
+
+    win_w, win_h = window.get_geometry().width, window.get_geometry().height
+    screen = curses.initscr()
+    term_rows, term_cols = screen.getmaxyx()
+    curses.endwin()
+
     source = argv[2]
     if argv[1] == 'i':
-        test_image(source)
+        test_image(source, win_w, win_h, term_cols, term_rows)
     elif argv[1] == 'v':
-        test_video(source)
+        test_video(source, win_w, win_h, term_cols, term_rows)
     else:
         error(f'invalid MODE argument: {argv[1]}')
 

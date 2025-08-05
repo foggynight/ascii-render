@@ -28,7 +28,8 @@ Extra: Add coloured images.
 [x] Calculate average gray value of image regions.
 [x] Produce ASCII image using image regions and character map.
 [x] Add ability to render and display video.
-[ ] Handle output aspect ratio and size automatically. (?)
-[ ] Add render progress bar to video render.
+[x] Calculate output size (cols/rows) based on image and window sizes.
+[ ] Add option to use given cols/rows or scale output to window.
+[ ] Add progress bar to video render.
 [ ] Add colour to image and video render.
 [ ] Improve quality of visuals, change charset, image filters, etc.
