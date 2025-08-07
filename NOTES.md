@@ -20,7 +20,7 @@ Extra: Add coloured images.
 
 - Characters are monospace, as the image is displayed in a terminal.
 
-## Goals
+# TODO
 
 [x] Load font and convert each char to grid of pixels.
 [x] Map font characters to grayscale values.
@@ -29,7 +29,8 @@ Extra: Add coloured images.
 [x] Produce ASCII image using image regions and character map.
 [x] Add ability to render and display video.
 [x] Calculate output size (cols/rows) based on image and window sizes.
-[ ] Add option to use given cols/rows or scale output to window.
+[x] Add option to use given cols/rows or scale output to window.
+[ ] Fix output size and ratio.
 [ ] Add progress bar to video render.
 [ ] Add colour to image and video render.
 [ ] Improve quality of visuals, change charset, image filters, etc.

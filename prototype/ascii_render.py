@@ -181,26 +181,20 @@ def test_video(path, term_cols, term_rows):
     frames = video_to_frames(path, out_cols, out_rows)
     loop_frames(frames, 10, 10)
 
-def test_curses():
-    pass
-    #curses.noecho()
-    #curses.cbreak()
-    #curses.curs_set(0)
-    #while True:
-    #    key = screen.getch()
-    #    if key == ord('q') or key == ord('Q'):
-    #        break
-    #    screen.refresh()
-    #curses.endwin()
-
 def main():
+    term_cols, term_rows = None, None
     if len(argv) < 3:
         error('missing arguments')
+    elif len(argv) == 5:
+        term_cols, term_rows = int(argv[3]), int(argv[4])
+    elif len(argv) == 4 or len(argv) > 5:
+        error('invalid arguments')
 
     win_w, win_h = window.get_geometry().width, window.get_geometry().height
-    screen = curses.initscr()
-    term_rows, term_cols = screen.getmaxyx()
-    curses.endwin()
+    if term_cols is None or term_rows is None:
+        screen = curses.initscr()
+        term_rows, term_cols = screen.getmaxyx()
+        curses.endwin()
 
     source = argv[2]
     if argv[1] == 'i':

@@ -3,7 +3,7 @@
 read -n1 -r -p 'Create new Python venv? (y/n): '
 echo
 case "$REPLY" in
-    y|Y) rm -r .venv;\
+    y|Y) rm -fr .venv;\
         python -m venv .venv ;;
 esac
 
