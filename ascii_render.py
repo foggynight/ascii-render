@@ -28,6 +28,9 @@ def graymap_mean(graymap):
 # font -------------------------------------------------------------------------
 
 ASCII_CHARSET = [chr(x) for x in range(ord(' '), ord('~'))]
+MINIMAL_CHARSET = [' ', '.', ':', '-', '+', '=', 'x', 'w', '&', 'X', 'W']
+DEFAULT_CHARSET = ASCII_CHARSET
+DEFAULT_CHARSET = MINIMAL_CHARSET
 
 FONT_DIR = '../fonts/'
 FONT_NAME = 'DMMono-Regular.ttf'
@@ -41,7 +44,7 @@ font = ImageFont.truetype(FONT_PATH, FONT_TTF_SIZE)
 
 # Calculate the minimum bounding box which is able to contain any of the
 # rendered characters in the character set.
-def _font_bbox_wh(charset=ASCII_CHARSET, font=font):
+def _font_bbox_wh(charset=DEFAULT_CHARSET, font=font):
     ltrb = [0, 0, 0, 0]
     for char in charset:
         l, t, r, b = font.getbbox(char)
@@ -77,14 +80,16 @@ def normalize_grayvals(grayvals, old_min, old_max, new_min, new_max):
 #   1. Convert character to graymap.
 #   2. Find average value of pixels in graymap.
 # Finally normalize average values to fill display range.
-def calc_charset_grayvals(charset=ASCII_CHARSET, font=font):
+def calc_charset_grayvals(charset=DEFAULT_CHARSET, font=font):
     grayvals = {}
     for char in charset:
         graymap = char_to_graymap(char)
         grayvals[char] = graymap_mean(graymap)
     _vals = grayvals.values()
     return normalize_grayvals(grayvals, min(_vals), max(_vals), 0, 255)
-ASCII_GRAYVALS = calc_charset_grayvals(ASCII_CHARSET, font)
+
+ASCII_GRAYVALS = calc_charset_grayvals(DEFAULT_CHARSET, font)
+DEFAULT_GRAYVALS = ASCII_GRAYVALS
 
 # image ------------------------------------------------------------------------
 #
@@ -104,31 +109,35 @@ def grayval_to_char(val, charset_grayvals=ASCII_GRAYVALS):
             d_min = abs(val - v)
     return d_key
 
-def imgarr_to_chars(img_arr, out_cols, out_rows, charset=ASCII_CHARSET):
+def imgarr_to_chars(img_arr, out_cols, out_rows, charset=None, grayvals=None):
     region_width = img_arr.shape[1] // out_cols
     region_height = img_arr.shape[0] // out_rows
     img_chars = np.zeros((out_rows, out_cols), np.str_)
-    charset_grayvals = calc_charset_grayvals(charset)  # TODO: call <=once video
+    if grayvals is None:
+        grayvals = calc_charset_grayvals(charset)  # TODO: call <=once video
     for y in range(out_rows):
         for x in range(out_cols):
             grayval = region_grayval(
                     img_arr,
                     x * region_width, y * region_height,
                     region_width, region_height)
-            img_chars[y][x] = grayval_to_char(grayval, charset_grayvals)
+            img_chars[y][x] = grayval_to_char(grayval, grayvals)
     return img_chars
 
-def render_image(img, win_w, win_h, term_cols, term_rows):
+def render_image(img, win_w, win_h, term_cols, term_rows,
+                 charset=DEFAULT_CHARSET, grayvals=DEFAULT_GRAYVALS):
     img_nw, img_nh = scale_to_fit(img.width, img.height, win_w, win_h)
     out_cols = int(term_cols * img_nw / win_w)
     out_rows = int(term_rows * img_nh / win_h)
     if img.mode != 'L': img = img.convert('L')  # Convert image to grayscale.
     img = img.resize((img_nw, img_nh), Image.BICUBIC)
-    return imgarr_to_chars(np.array(img), out_cols, out_rows)
+    return imgarr_to_chars(
+            np.array(img), out_cols, out_rows, charset, grayvals)
 
 def print_image_chars(img_chars):
-    for row in img_chars:
+    for row in img_chars[:-1]:
         print(''.join(row))
+    print(''.join(img_chars[-1]), end='\r')
 
 # video ------------------------------------------------------------------------
 
@@ -136,7 +145,7 @@ from time import sleep
 
 import av
 
-def video_to_frames(path, out_cols, out_rows, charset=ASCII_CHARSET):
+def video_to_frames(path, out_cols, out_rows, charset=DEFAULT_CHARSET):
     container = av.open(path)
     frame_count = container.streams.video[0].frames
     char_frames = np.empty(frame_count, dtype=np.ndarray)
@@ -144,9 +153,9 @@ def video_to_frames(path, out_cols, out_rows, charset=ASCII_CHARSET):
     for packet in container.demux(video=0):
         for frame in packet.decode():
             img = frame.to_image().convert('L')
-            img = ImageOps.invert(img)
-            chars = grayvals_to_chars(
+            chars = imgarr_to_chars(
                     np.array(img), out_cols, out_rows, charset)
+            print_image_chars(chars)
             char_frames[frame_index] = chars
             frame_index += 1
     return char_frames
@@ -154,7 +163,6 @@ def video_to_frames(path, out_cols, out_rows, charset=ASCII_CHARSET):
 def display_frames(char_frames, frames_per_second=0):
     for frame in char_frames:
         print_image_chars(frame)
-        print()
         if frames_per_second != 0:
             sleep(1 / frames_per_second)
 
@@ -177,9 +185,9 @@ def test_image(path, win_w, win_h, term_cols, term_rows):
     chars = render_image(img, win_w, win_h, term_cols, term_rows)
     print_image_chars(chars)
 
-def test_video(path, term_cols, term_rows):
-    frames = video_to_frames(path, out_cols, out_rows)
-    loop_frames(frames, 10, 10)
+def test_video(path, win_w, win_h, term_cols, term_rows):
+    frames = video_to_frames(path, term_cols, term_rows)
+    loop_frames(frames, 10, 60)
 
 def main():
     term_cols, term_rows = None, None
