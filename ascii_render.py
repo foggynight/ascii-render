@@ -155,7 +155,7 @@ def video_to_frames(path, out_cols, out_rows, charset=DEFAULT_CHARSET):
             img = frame.to_image().convert('L')
             chars = imgarr_to_chars(
                     np.array(img), out_cols, out_rows, charset)
-            print_image_chars(chars)
+            #print_image_chars(chars)
             char_frames[frame_index] = chars
             frame_index += 1
     return char_frames
@@ -167,8 +167,10 @@ def display_frames(char_frames, frames_per_second=0):
             sleep(1 / frames_per_second)
 
 def loop_frames(char_frames, loop_count, frames_per_second):
-    for _ in range(loop_count):
+    i = 0
+    while loop_count is None or i < loop_count:
         display_frames(char_frames, frames_per_second)
+        i += 1
 
 # main -------------------------------------------------------------------------
 
@@ -187,7 +189,9 @@ def test_image(path, win_w, win_h, term_cols, term_rows):
 
 def test_video(path, win_w, win_h, term_cols, term_rows):
     frames = video_to_frames(path, term_cols, term_rows)
-    loop_frames(frames, 10, 60)
+    print(f'{path}: render complete!')
+    input('Press <ENTER> to continue.')
+    loop_frames(frames, None, 60)
 
 def main():
     term_cols, term_rows = None, None
